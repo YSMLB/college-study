@@ -37,10 +37,10 @@ async function loadBank(subject) {
     index,
     title: item.querySelector('summary').textContent.replace(/^(Вопрос )?\d+\.\s*/, ''),
     hint: item.dataset.hint,
-    answer: item.querySelector('p').textContent.trim(),
+    answer: Array.from(item.querySelectorAll('.oral > p'), p => p.textContent.replace(/^Пример /, '').trim()),
     lesson: url + item.querySelector('a').getAttribute('href')
   }));
-  if (bank.length !== subjects[subject] || bank.some(q => !q.hint || !q.title || !q.answer)) throw Error();
+  if (bank.length !== subjects[subject] || bank.some(q => !q.hint || !q.title || q.answer.length !== 3 || q.answer.some(part => !part))) throw Error();
   banks.set(subject, bank);
 }
 
@@ -112,7 +112,17 @@ $('#reveal').onclick = () => {
   progress();
   actions();
   $('#hint').hidden = $('#prompt').hidden = true;
-  $('#text').textContent = current.answer;
+  $('#text').replaceChildren(...current.answer.map((part, index) => {
+    const paragraph = document.createElement('p');
+    if (index === 2) {
+      paragraph.className = 'worked';
+      const label = document.createElement('b');
+      label.textContent = 'Пример';
+      paragraph.append(label);
+    }
+    paragraph.append(part);
+    return paragraph;
+  }));
   $('#lesson').href = current.lesson;
   $('#answer').hidden = false;
   animate($('#answer'));
