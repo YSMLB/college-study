@@ -8,8 +8,19 @@ let saved;
 try { saved = JSON.parse(sessionStorage.getItem(storageKey)); } catch {}
 let key = Object.hasOwn(subjects, saved?.key) ? saved.key : 'oaip';
 exclude.checked = saved?.exclude !== false;
-const answered = Object.fromEntries(Object.keys(subjects).map(k =>
-  [k, new Set((saved?.[k] || []).filter(i => Number.isInteger(i) && i >= 0 && i < subjects[k]))]));
+const gradeButtons = [...document.querySelectorAll('[data-grade]')];
+const labels = Object.fromEntries(gradeButtons.map(b => [b.dataset.grade, b.textContent]));
+// Keep progress from earlier sessions without assuming how well the user answered.
+const grades = Object.fromEntries(Object.entries(subjects).map(([subject, size]) => {
+  const values = Array(size).fill(null);
+  for (const index of saved?.[subject] ?? []) {
+    if (Number.isInteger(index) && index >= 0 && index < size) values[index] = 'legacy';
+  }
+  return [subject, values.map((value, i) => {
+    const grade = saved?.grades?.[subject]?.[i];
+    return grade === 'legacy' || Object.hasOwn(labels, grade) ? grade : value;
+  })];
+}));
 let current, request = 0;
 
 // The controls use inclusive ticket numbers. Bank entries and saved answers use zero-based indices.
@@ -28,7 +39,7 @@ function inRange(index) {
 
 function progress() {
   const { from, to } = ranges[key];
-  const count = [...answered[key]].filter(inRange).length;
+  const count = grades[key].slice(from - 1, to).filter(Boolean).length;
   const total = to - from + 1;
   $('#bounds').textContent = from === to ? '№ ' + from : from + '–' + to;
   $('#count').textContent = 'Пройдено ' + count + ' из ' + total;
@@ -36,7 +47,7 @@ function progress() {
   $('#fill').style.width = 100 * count / total + '%';
   try {
     sessionStorage.setItem(storageKey, JSON.stringify({
-      key, ranges, exclude: exclude.checked, mdk: [...answered.mdk], oaip: [...answered.oaip]
+      key, ranges, grades, exclude: exclude.checked
     }));
   } catch {
     $('footer').textContent = 'Хранилище вкладки недоступно. Прогресс сохранится только до обновления страницы.';
@@ -70,24 +81,74 @@ function animate(el) {
 }
 
 function pool() {
-  return banks.get(key).filter(q => inRange(q.index) && (!exclude.checked || !answered[key].has(q.index)));
+  return banks.get(key).filter(q => inRange(q.index) && (!exclude.checked || !grades[key][q.index]));
+}
+
+function complete() {
+  const {from, to} = ranges[key];
+  return grades[key].slice(from - 1, to).every(Boolean);
 }
 
 function actions() {
   $('#skip').hidden = pool().length <= 1;
-  $('#next').textContent = pool().length ? 'Следующий вопрос →' : 'Завершить круг →';
+  $('#next').textContent = complete() ? 'Посмотреть итоги →' : 'Следующий вопрос →';
+}
+
+function showResults() {
+  const {from, to} = ranges[key];
+  const subject = $('.tabs [aria-pressed=true]').textContent;
+  $('#scope').textContent = subject + ' · ' + $('#bounds').textContent + ' · Всего ' + (to - from + 1);
+  const groups = {solo: [], hint: [], miss: [], legacy: [], pending: []};
+  for (let n = from; n <= to; n++) groups[grades[key][n - 1] || 'pending'].push(n);
+  const names = {...labels, legacy: 'Пройдено без оценки', pending: 'Ещё не пройдены'};
+  $('#breakdown').replaceChildren();
+  for (const [grade, numbers] of Object.entries(groups)) {
+    if (['legacy', 'pending'].includes(grade) && !numbers.length) continue;
+    const row = document.createElement('div');
+    row.className = 'score ' + grade;
+    const label = document.createElement('strong');
+    label.textContent = names[grade];
+    const count = document.createElement('strong');
+    count.textContent = numbers.length;
+    row.append(label, count);
+    if (numbers.length) {
+      const tickets = document.createElement('span');
+      tickets.textContent = '№ ' + numbers.join(', ');
+      row.append(tickets);
+    }
+    $('#breakdown').append(row);
+  }
+  $('#card').hidden = true;
+  $('#done').hidden = false;
+  $('#results').setAttribute('aria-expanded', 'true');
+  $('#resume').hidden = complete() && exclude.checked;
+  $('#again').classList.toggle('primary', $('#resume').hidden);
+  animate($('#done'));
+  $('#done h2').focus();
+}
+
+function hideResults() {
+  $('#done').hidden = true;
+  $('#results').setAttribute('aria-expanded', 'false');
+}
+
+function resume() {
+  if (!current || (complete() && !exclude.checked && !$('#answer').hidden)) return draw();
+  hideResults();
+  $('#card').hidden = false;
+  $('#question').focus();
 }
 
 function draw(focus = true) {
   const options = pool();
-  $('#done').hidden = !!options.length;
-  $('#card').hidden = !options.length;
+  $('#results').disabled = false;
   if (!options.length) {
     current = null;
-    animate($('#done'));
-    if (focus) $('#done h2').focus();
+    showResults();
     return;
   }
+  hideResults();
+  $('#card').hidden = false;
   const choices = options.length > 1 ? options.filter(q => q !== current) : options;
   current = choices[Math.floor(Math.random() * choices.length)];
   $('#number').textContent = 'Билет № ' + (current.index + 1);
@@ -106,7 +167,9 @@ async function select(subject) {
   current = null;
   for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.key === key);
   progress();
-  $('#card').hidden = $('#done').hidden = $('#retry').hidden = true;
+  hideResults();
+  $('#results').disabled = true;
+  $('#card').hidden = $('#retry').hidden = true;
   $('#status').textContent = 'Загружаю вопросы…';
   try {
     await loadBank(subject);
@@ -125,11 +188,27 @@ for (const tab of tabs) tab.onclick = () => {
 };
 $('#retry').onclick = () => select(key);
 $('#hint').onclick = () => showHint(current.hint);
-$('#skip').onclick = $('#next').onclick = () => draw();
-$('#reveal').onclick = () => {
-  answered[key].add(current.index);
+$('#skip').onclick = () => draw();
+$('#next').onclick = () => complete() ? showResults() : draw();
+$('#results').onclick = () => {
+  if ($('#done').hidden) showResults();
+  else if (!$('#resume').hidden) resume();
+};
+$('#resume').onclick = resume;
+
+function setGradeSelection(grade) {
+  for (const b of gradeButtons) b.setAttribute('aria-pressed', b.dataset.grade === grade);
+  $('#next').disabled = !grade;
+}
+for (const b of gradeButtons) b.onclick = () => {
+  grades[key][current.index] = b.dataset.grade;
+  setGradeSelection(b.dataset.grade);
   progress();
   actions();
+};
+
+$('#reveal').onclick = () => {
+  setGradeSelection(null);
   $('#hint').hidden = $('#prompt').hidden = true;
   $('#text').replaceChildren(...current.answer.map(part => {
     const paragraph = document.createElement('p');
@@ -150,22 +229,22 @@ $('#reveal').onclick = () => {
 exclude.onchange = () => {
   progress();
   if (!banks.has(key)) return;
-  if (!current || ($('#answer').hidden && exclude.checked && answered[key].has(current.index))) draw(false);
+  if (!$('#done').hidden || !current || ($('#answer').hidden && exclude.checked && grades[key][current.index])) draw(false);
   else actions();
 };
 
 function restart() {
-  for (const index of answered[key]) if (inRange(index)) answered[key].delete(index);
+  grades[key].fill(null, ranges[key].from - 1, ranges[key].to);
   progress();
   if (banks.has(key)) draw();
   else select(key);
 }
-$('#again').onclick = restart;
+$('#again').onclick = () => $('#reset').click();
 $('#reset').onclick = () => {
-  if (![...answered[key]].some(inRange)) return restart();
+  if (!grades[key].some((grade, index) => grade && inRange(index))) return restart();
   const subject = $('.tabs [aria-pressed=true]').textContent;
   $('#warning').textContent = subject + ' · ' + $('#bounds').textContent +
-    '. Прогресс сбросится только для выбранных вопросов.';
+    '. Оценки и прогресс сбросятся только для выбранных вопросов.';
   $('#confirm').returnValue = '';
   $('#confirm').showModal();
 };

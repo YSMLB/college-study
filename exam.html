@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пробный экзамен</title>
 <link rel="stylesheet" href="study.css?v=3">
-<link rel="stylesheet" href="exam.css?v=5">
+<link rel="stylesheet" href="exam.css?v=6">
 <script defer src="hint.js"></script>
-<script defer src="exam.js?v=5"></script>
+<script defer src="exam.js?v=6"></script>
 </head>
 <body>
 <main>
@@ -47,8 +47,17 @@
   <button id="reset">Начать заново</button>
 </div>
 <div class="meter"><span id="fill"></span></div>
-<div class="line" role="status"><span id="count"></span><span id="left"></span></div>
+<div class="line" role="status"><span id="count"></span><span id="left"></span><button id="results" aria-controls="done" aria-expanded="false">Итоги</button></div>
 <p id="status" role="status"></p>
+<article id="done" hidden>
+  <h2 tabindex="-1">Итоги по диапазону</h2>
+  <p id="scope"></p>
+  <div id="breakdown"></div>
+  <div class="actions">
+    <button id="resume" class="primary">Продолжить</button>
+    <button id="again">Начать заново</button>
+  </div>
+</article>
 <article id="card" hidden>
   <div class="line"><strong id="number"></strong>
     <button class="clue" id="hint" aria-haspopup="dialog">Подсказка</button>
@@ -57,7 +66,7 @@
   <div id="prompt">
     <p>Ответь вслух, затем сверься с учебником.</p>
     <div class="actions">
-      <button id="reveal" class="primary">Я ответил · Сверить</button>
+      <button id="reveal" class="primary">Показать ответ</button>
       <button id="skip">Пропустить</button>
     </div>
   </div>
@@ -65,16 +74,19 @@
     <h3 tabindex="-1">Ответ для сверки</h3>
     <div id="text"></div>
     <a id="lesson">Разбор в лекции →</a>
-    <button id="next" class="primary">Следующий вопрос →</button>
+    <div class="grading" role="group" aria-labelledby="rate-title">
+      <h3 id="rate-title">Как ты ответил?</h3>
+      <div id="grades">
+        <button data-grade="miss" aria-pressed="false">Не ответил</button>
+        <button data-grade="hint" aria-pressed="false">С подсказкой</button>
+        <button data-grade="solo" aria-pressed="false">Ответил сам</button>
+      </div>
+    </div>
+    <button id="next" class="primary" disabled>Следующий вопрос →</button>
   </div>
 </article>
-<article id="done" hidden>
-  <h2 tabindex="-1">Все выбранные вопросы пройдены!</h2>
-  <p>Можно начать новый круг или изменить диапазон вопросов.</p>
-  <button class="primary" id="again">Новый круг</button>
-</article>
 <button id="retry" hidden>Повторить загрузку</button>
-<footer>Прогресс сохраняется в этой вкладке отдельно по каждому предмету. Подсказки и пропуски не засчитываются.</footer>
+<footer>После сверки выбери оценку. В итогах учитывается последняя оценка каждого билета. Прогресс сохраняется в этой вкладке отдельно по предметам.</footer>
 <dialog id="confirm" class="tip">
   <form method="dialog">
     <strong>Начать заново?</strong>
