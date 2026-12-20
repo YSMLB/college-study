@@ -12,15 +12,31 @@ const answered = Object.fromEntries(Object.keys(subjects).map(k =>
   [k, new Set((saved?.[k] || []).filter(i => Number.isInteger(i) && i >= 0 && i < subjects[k]))]));
 let current, request = 0;
 
+// The controls use inclusive ticket numbers. Bank entries and saved answers use zero-based indices.
+function validRange(from, to, max) {
+  return Number.isInteger(from) && Number.isInteger(to) && from >= 1 && from <= to && to <= max;
+}
+const ranges = Object.fromEntries(Object.entries(subjects).map(([subject, max]) => {
+  const range = saved?.ranges?.[subject];
+  return [subject, validRange(range?.from, range?.to, max) ? range : {from: 1, to: max}];
+}));
+
+function inRange(index) {
+  const { from, to } = ranges[key];
+  return index >= from - 1 && index < to;
+}
+
 function progress() {
-  const count = answered[key].size;
-  const total = subjects[key];
+  const { from, to } = ranges[key];
+  const count = [...answered[key]].filter(inRange).length;
+  const total = to - from + 1;
+  $('#bounds').textContent = from === to ? '№ ' + from : from + '–' + to;
   $('#count').textContent = 'Пройдено ' + count + ' из ' + total;
   $('#left').textContent = 'Осталось ' + (total - count);
   $('#fill').style.width = 100 * count / total + '%';
   try {
     sessionStorage.setItem(storageKey, JSON.stringify({
-      key, exclude: exclude.checked, mdk: [...answered.mdk], oaip: [...answered.oaip]
+      key, ranges, exclude: exclude.checked, mdk: [...answered.mdk], oaip: [...answered.oaip]
     }));
   } catch {
     $('footer').textContent = 'Хранилище вкладки недоступно. Прогресс сохранится только до обновления страницы.';
@@ -54,7 +70,7 @@ function animate(el) {
 }
 
 function pool() {
-  return banks.get(key).filter(q => !exclude.checked || !answered[key].has(q.index));
+  return banks.get(key).filter(q => inRange(q.index) && (!exclude.checked || !answered[key].has(q.index)));
 }
 
 function actions() {
@@ -139,20 +155,74 @@ exclude.onchange = () => {
 };
 
 function restart() {
-  answered[key].clear();
+  for (const index of answered[key]) if (inRange(index)) answered[key].delete(index);
   progress();
   if (banks.has(key)) draw();
   else select(key);
 }
 $('#again').onclick = restart;
 $('#reset').onclick = () => {
-  if (!answered[key].size) return restart();
-  $('#warning').textContent = 'Прогресс по предмету «' + $('.tabs [aria-pressed=true]').textContent +
-    '» будет сброшен. Второй предмет сохранится.';
+  if (![...answered[key]].some(inRange)) return restart();
+  const subject = $('.tabs [aria-pressed=true]').textContent;
+  $('#warning').textContent = subject + ' · ' + $('#bounds').textContent +
+    '. Прогресс сбросится только для выбранных вопросов.';
   $('#confirm').returnValue = '';
   $('#confirm').showModal();
 };
 $('#confirm').onclose = () => {
   if ($('#confirm').returnValue === 'ok') restart();
+};
+
+const rangeDialog = $('#range-dialog');
+const rangeFields = ['from', 'to'].map(id => ({
+  number: $('#' + id), slider: $('#' + id + '-slider')
+}));
+
+function previewRange() {
+  const [from, to] = rangeFields.map(field => field.number.valueAsNumber);
+  const max = subjects[key];
+  const valid = validRange(from, to, max);
+  $('#apply-range').disabled = !valid;
+  $('#quantity').classList.toggle('error', !valid);
+  $('#quantity').textContent = valid ? 'Выбрано ' + (to - from + 1) + ' из ' + max :
+    validRange(to, from, max) ? '«От» больше «До»' : 'Введи целые числа от 1 до ' + max;
+}
+
+function setFields(from, to) {
+  rangeFields.forEach(({number, slider}, i) => {
+    number.max = slider.max = subjects[key];
+    number.value = slider.value = i === 0 ? from : to;
+  });
+  previewRange();
+}
+
+for (const { number, slider } of rangeFields) {
+  number.oninput = () => {
+    if (number.validity.valid) slider.value = number.value;
+    previewRange();
+  };
+  slider.oninput = () => {
+    number.value = slider.value;
+    previewRange();
+  };
+}
+$('#choose').onclick = () => {
+  const {from, to} = ranges[key];
+  setFields(from, to);
+  $('#limits').textContent = $('.tabs [aria-pressed=true]').textContent +
+    ' · от 1 до ' + subjects[key] + ' включительно';
+  rangeDialog.showModal();
+};
+$('#all').onclick = () => setFields(1, subjects[key]);
+$('#cancel-range').onclick = () => rangeDialog.close();
+$('#range-form').onsubmit = event => {
+  event.preventDefault();
+  const [from, to] = rangeFields.map(field => field.number.valueAsNumber);
+  if (!validRange(from, to, subjects[key])) return;
+  rangeDialog.close();
+  if (from === ranges[key].from && to === ranges[key].to) return;
+  ranges[key] = {from, to};
+  progress();
+  if (banks.has(key)) draw(false);
 };
 select(key);

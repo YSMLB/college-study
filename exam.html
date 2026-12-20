@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пробный экзамен</title>
 <link rel="stylesheet" href="study.css?v=3">
-<link rel="stylesheet" href="exam.css">
+<link rel="stylesheet" href="exam.css?v=5">
 <script defer src="hint.js"></script>
-<script defer src="exam.js?v=4"></script>
+<script defer src="exam.js?v=5"></script>
 </head>
 <body>
 <main>
@@ -17,6 +17,31 @@
   <button data-key="oaip" aria-pressed="true">ОАиП</button>
   <button data-key="mdk" aria-pressed="false">МДК 05.01</button>
 </div>
+<button id="choose" aria-haspopup="dialog" aria-controls="range-dialog">
+  <span>Диапазон вопросов</span><strong id="bounds"></strong>
+</button>
+<dialog class="tip" id="range-dialog" aria-labelledby="range-title">
+  <form id="range-form" novalidate>
+    <div class="tip-head"><strong id="range-title">Диапазон вопросов</strong>
+      <button type="button" class="cross" id="cancel-range" aria-label="Закрыть" autofocus>×</button>
+    </div>
+    <p id="limits"></p>
+    <div class="bound">
+      <label id="from-label" for="from">От</label>
+      <input id="from" type="number" inputmode="numeric" min="1" step="1" required>
+      <input id="from-slider" type="range" min="1" step="1" aria-labelledby="from-label">
+    </div>
+    <div class="bound">
+      <label id="to-label" for="to">До</label>
+      <input id="to" type="number" inputmode="numeric" min="1" step="1" required>
+      <input id="to-slider" type="range" min="1" step="1" aria-labelledby="to-label">
+    </div>
+    <div class="line"><output id="quantity" for="from to" aria-live="polite"></output>
+      <button type="button" id="all">Все вопросы</button>
+    </div>
+    <button class="accept" id="apply-range">Применить</button>
+  </form>
+</dialog>
 <div class="options">
   <label><input id="exclude" type="checkbox" checked role="switch">Без повторов</label>
   <button id="reset">Начать заново</button>
@@ -44,8 +69,8 @@
   </div>
 </article>
 <article id="done" hidden>
-  <h2 tabindex="-1">Все вопросы пройдены!</h2>
-  <p>Можно начать новый круг или выбрать другой предмет.</p>
+  <h2 tabindex="-1">Все выбранные вопросы пройдены!</h2>
+  <p>Можно начать новый круг или изменить диапазон вопросов.</p>
   <button class="primary" id="again">Новый круг</button>
 </article>
 <button id="retry" hidden>Повторить загрузку</button>
