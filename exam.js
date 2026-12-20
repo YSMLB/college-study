@@ -37,10 +37,13 @@ async function loadBank(subject) {
     index,
     title: item.querySelector('summary').textContent.replace(/^(Вопрос )?\d+\.\s*/, ''),
     hint: item.dataset.hint,
-    answer: Array.from(item.querySelectorAll('.oral > p'), p => p.textContent.replace(/^Пример /, '').trim()),
+    answer: Array.from(item.querySelectorAll('.oral > p'), p => ({
+      example: p.classList.contains('worked'),
+      text: p.classList.contains('worked') ? p.textContent.replace(/^Пример /, '').trim() : p.textContent.trim()
+    })),
     lesson: url + item.querySelector('a').getAttribute('href')
   }));
-  if (bank.length !== subjects[subject] || bank.some(q => !q.hint || !q.title || q.answer.length !== 3 || q.answer.some(part => !part))) throw Error();
+  if (bank.length !== subjects[subject] || bank.some(q => !q.hint || !q.title || !q.answer.length || q.answer.some(part => !part.text))) throw Error();
   banks.set(subject, bank);
 }
 
@@ -112,15 +115,15 @@ $('#reveal').onclick = () => {
   progress();
   actions();
   $('#hint').hidden = $('#prompt').hidden = true;
-  $('#text').replaceChildren(...current.answer.map((part, index) => {
+  $('#text').replaceChildren(...current.answer.map(part => {
     const paragraph = document.createElement('p');
-    if (index === 2) {
+    if (part.example) {
       paragraph.className = 'worked';
       const label = document.createElement('b');
       label.textContent = 'Пример';
       paragraph.append(label);
     }
-    paragraph.append(part);
+    paragraph.append(part.text);
     return paragraph;
   }));
   $('#lesson').href = current.lesson;
