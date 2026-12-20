@@ -1,0 +1,28 @@
+.case{background:#f4f9f8;border-radius:14px;padding:clamp(14px,3vw,24px);margin:18px 0;scroll-margin-top:16px;overflow-wrap:anywhere}
+.case h3{margin:0 0 12px;color:#114d48}.case details{background:white}
+.ticket-row{display:flex;align-items:flex-start;gap:8px;margin:12px 0}
+.ticket-row details{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.ticket:target,.case:target{outline:2px solid #309386}
+.clue,.tip button{cursor:pointer;border:none;font:600 15px/1.35 system-ui;color:#74500b;background:#fff2cf;border-radius:12px;padding:12px 14px;min-height:44px}
+.clue:hover{background:#ffe5a0}
+.tip{border:none;border-radius:22px;width:min(440px,92vw);padding:0;color:#153932;box-shadow:0 24px 90px #001c2444}
+.tip form{padding:24px;margin:0}.tip::backdrop{background:#06282588;backdrop-filter:blur(5px)}
+.tip-head{display:flex;align-items:center;justify-content:space-between;color:#835709;font-size:19px}
+.tip p{font-size:20px;line-height:1.45;margin:22px 0 28px;overflow-wrap:anywhere}
+.tip .cross{width:44px;font-size:24px;line-height:1;padding:0;border-radius:50%;background:#eef5f3;color:#144940}
+.tip .accept{width:100%;background:#08635d;color:white}
+html:has(dialog[open]){overflow:hidden}
+@media(max-width:550px){.ticket-row{display:block;border:1px solid #ccd9dd;border-radius:12px;padding:12px}.ticket-row details{padding:0;border:none}.ticket-row button{margin-top:8px}}
+@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+.tip[open]{animation:pop .25s ease-out}
+details[open]>p,.case:target,.appear,.courses a,main>p>a{animation:enter .29s ease-out backwards}
+.courses a:nth-child(2){animation-delay:.06s}main>p>a{animation-delay:.12s}
+button,.courses a,main>p>a{transition:transform .18s,background .18s,box-shadow .18s}
+button:active{transform:scale(.97)}
+@media(hover:hover){.courses a:hover,main>p>a:hover{transform:translateY(-4px);box-shadow:0 12px 24px #073f3c14}}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+@media print{.clue,.tip{display:none}.ticket-row{display:block}}
+main{overflow-wrap:anywhere}

@@ -1,102 +1,145 @@
-const sources = {
-  oaip: { url: "oaip.html", selector: "#oa-bank > details", size: 60 },
-  mdk: { url: "mdk.html", selector: "#mdk-bank > details", size: 30 },
+const $ = selector => document.querySelector(selector);
+const subjects = {oaip: 60, mdk: 30};
+const tabs = document.querySelectorAll('.tabs button');
+const exclude = $('#exclude');
+const banks = new Map();
+const storageKey = 'oral-exam-v2';
+let saved;
+try { saved = JSON.parse(sessionStorage.getItem(storageKey)); } catch {}
+let key = Object.hasOwn(subjects, saved?.key) ? saved.key : 'oaip';
+exclude.checked = saved?.exclude !== false;
+const answered = Object.fromEntries(Object.keys(subjects).map(k =>
+  [k, new Set((saved?.[k] || []).filter(i => Number.isInteger(i) && i >= 0 && i < subjects[k]))]));
+let current, request = 0;
+
+function progress() {
+  const count = answered[key].size;
+  const total = subjects[key];
+  $('#count').textContent = 'Пройдено ' + count + ' из ' + total;
+  $('#left').textContent = 'Осталось ' + (total - count);
+  $('#fill').style.width = 100 * count / total + '%';
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify({
+      key, exclude: exclude.checked, mdk: [...answered.mdk], oaip: [...answered.oaip]
+    }));
+  } catch {
+    $('footer').textContent = 'Хранилище вкладки недоступно. Прогресс сохранится только до обновления страницы.';
+  }
+}
+
+async function loadBank(subject) {
+  if (banks.has(subject)) return;
+  const url = subject + '.html';
+  const response = await fetch(url, {cache:'no-cache'});
+  if (!response.ok) throw Error();
+  const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const bank = Array.from(doc.querySelectorAll('details.ticket'), (item, index) => ({
+    index,
+    title: item.querySelector('summary').textContent.replace(/^(Вопрос )?\d+\.\s*/, ''),
+    hint: item.dataset.hint,
+    answer: item.querySelector('p').textContent.trim(),
+    lesson: url + item.querySelector('a').getAttribute('href')
+  }));
+  if (bank.length !== subjects[subject] || bank.some(q => !q.hint || !q.title || !q.answer)) throw Error();
+  banks.set(subject, bank);
+}
+
+function animate(el) {
+  el.classList.remove('appear');
+  void el.offsetWidth;
+  el.classList.add('appear');
+}
+
+function pool() {
+  return banks.get(key).filter(q => !exclude.checked || !answered[key].has(q.index));
+}
+
+function actions() {
+  $('#skip').hidden = pool().length <= 1;
+  $('#next').textContent = pool().length ? 'Следующий вопрос →' : 'Завершить круг →';
+}
+
+function draw(focus = true) {
+  const options = pool();
+  $('#done').hidden = !!options.length;
+  $('#card').hidden = !options.length;
+  if (!options.length) {
+    current = null;
+    animate($('#done'));
+    if (focus) $('#done h2').focus();
+    return;
+  }
+  const choices = options.length > 1 ? options.filter(q => q !== current) : options;
+  current = choices[Math.floor(Math.random() * choices.length)];
+  $('#number').textContent = 'Билет № ' + (current.index + 1);
+  $('#question').textContent = current.title;
+  $('#hint').hidden = $('#prompt').hidden = false;
+  $('#answer').hidden = true;
+  $('#text').textContent = '';
+  actions();
+  animate($('#card'));
+  if (focus) $('#question').focus();
+}
+
+async function select(subject) {
+  const id = ++request;
+  key = subject;
+  current = null;
+  for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.key === key);
+  progress();
+  $('#card').hidden = $('#done').hidden = $('#retry').hidden = true;
+  $('#status').textContent = 'Загружаю вопросы…';
+  try {
+    await loadBank(subject);
+    if (request !== id) return;
+    $('#status').textContent = '';
+    draw(false);
+  } catch {
+    if (request !== id) return;
+    $('#status').textContent = 'Не удалось загрузить учебник. Проверь подключение.';
+    $('#retry').hidden = false;
+  }
+}
+
+for (const tab of tabs) tab.onclick = () => {
+  if (tab.dataset.key !== key) select(tab.dataset.key);
+};
+$('#retry').onclick = () => select(key);
+$('#hint').onclick = () => showHint(current.hint);
+$('#skip').onclick = $('#next').onclick = () => draw();
+$('#reveal').onclick = () => {
+  answered[key].add(current.index);
+  progress();
+  actions();
+  $('#hint').hidden = $('#prompt').hidden = true;
+  $('#text').textContent = current.answer;
+  $('#lesson').href = current.lesson;
+  $('#answer').hidden = false;
+  animate($('#answer'));
+  $('#answer h3').focus();
+};
+exclude.onchange = () => {
+  progress();
+  if (!banks.has(key)) return;
+  if (!current || ($('#answer').hidden && exclude.checked && answered[key].has(current.index))) draw(false);
+  else actions();
 };
 
-const form = document.querySelector("form");
-const subject = document.querySelector("#subject");
-const draw = document.querySelector("#draw");
-const status = document.querySelector("#status");
-const card = document.querySelector("#card");
-const question = document.querySelector("#question");
-const reveal = document.querySelector("#reveal");
-const answer = document.querySelector("#answer");
-const answerTitle = document.querySelector("#answer-title");
-const answerBody = document.querySelector("#answer-body");
-const banks = new Map();
-let current;
-
-async function loadBank(key) {
-  if (banks.has(key)) return banks.get(key);
-  const { url, selector, size } = sources[key];
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Could not load question bank");
-  const source = new DOMParser().parseFromString(await response.text(), "text/html");
-  const entries = Array.from(source.querySelectorAll(selector), (item) => ({
-    question: item.querySelector("summary")?.textContent.trim(),
-    answer: Array.from(item.querySelectorAll(":scope > p"), (paragraph) => ({
-      text: paragraph.textContent.trim(),
-      link: paragraph.querySelector('a[href^="#"]')?.getAttribute("href"),
-    })),
-  }));
-  if (entries.length !== size || entries.some((entry) => !entry.question || !entry.answer[0]?.text)) {
-    throw new Error("Incomplete question bank");
-  }
-  const bank = { entries, remaining: [], last: null };
-  banks.set(key, bank);
-  return bank;
+function restart() {
+  answered[key].clear();
+  progress();
+  if (banks.has(key)) draw();
+  else select(key);
 }
-
-function resetCard() {
-  current = undefined;
-  card.hidden = true;
-  answer.hidden = true;
-  answerBody.replaceChildren();
-  reveal.hidden = false;
-  reveal.setAttribute("aria-expanded", "false");
-}
-
-subject.addEventListener("change", () => {
-  resetCard();
-  status.textContent = "";
-  draw.textContent = "Получить вопрос";
-});
-
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (draw.disabled) return;
-  const key = subject.value;
-  resetCard();
-  subject.disabled = draw.disabled = true;
-  status.textContent = "Загружаю вопросы…";
-  try {
-    const bank = await loadBank(key);
-    if (!bank.remaining.length) bank.remaining = bank.entries.slice();
-    const choices = bank.remaining.length === bank.entries.length && bank.last
-      ? bank.remaining.filter((entry) => entry !== bank.last)
-      : bank.remaining;
-    current = choices[Math.floor(Math.random() * choices.length)];
-    bank.remaining.splice(bank.remaining.indexOf(current), 1);
-    bank.last = current;
-    question.textContent = current.question;
-    card.hidden = false;
-    status.textContent = "";
-    draw.textContent = "Следующий вопрос";
-    question.focus();
-  } catch {
-    status.textContent = "Не удалось загрузить вопросы. Попробуй ещё раз.";
-    draw.textContent = "Повторить";
-  } finally {
-    subject.disabled = draw.disabled = false;
-  }
-});
-
-reveal.addEventListener("click", () => {
-  if (!current) return;
-  for (const { text, link } of current.answer) {
-    const paragraph = document.createElement("p");
-    if (link) {
-      const target = document.createElement("a");
-      target.href = sources[subject.value].url + link;
-      target.textContent = text;
-      paragraph.append(target);
-    } else {
-      paragraph.textContent = text;
-    }
-    answerBody.append(paragraph);
-  }
-  answer.hidden = false;
-  reveal.setAttribute("aria-expanded", "true");
-  answerTitle.focus();
-  reveal.hidden = true;
-});
+$('#again').onclick = restart;
+$('#reset').onclick = () => {
+  if (!answered[key].size) return restart();
+  $('#warning').textContent = 'Прогресс по предмету «' + $('.tabs [aria-pressed=true]').textContent +
+    '» будет сброшен. Второй предмет сохранится.';
+  $('#confirm').returnValue = '';
+  $('#confirm').showModal();
+};
+$('#confirm').onclose = () => {
+  if ($('#confirm').returnValue === 'ok') restart();
+};
+select(key);
